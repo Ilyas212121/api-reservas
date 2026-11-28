@@ -8,6 +8,9 @@ import { securityPlugin } from './plugins/security.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { createAuthService } from './modules/auth/service.js';
 import { createUserRepository } from './modules/users/repository.js';
+import { createServiceRepository } from './modules/services/repository.js';
+import { serviceRoutes } from './modules/services/routes.js';
+import { createServiceService } from './modules/services/service.js';
 import { userRoutes } from './modules/users/routes.js';
 import { createUserService } from './modules/users/service.js';
 
@@ -39,6 +42,10 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   const userRepository = createUserRepository(db);
   await app.register(authRoutes, { service: createAuthService(userRepository), env });
   await app.register(userRoutes, { service: createUserService(userRepository) });
+
+  await app.register(serviceRoutes, {
+    service: createServiceService(createServiceRepository(db)),
+  });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
