@@ -9,5 +9,6 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 60000,
+    env: { JWT_SECRET: 'secreto-solo-para-tests-0123456789abcdef' },
   },
 });

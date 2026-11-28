@@ -1,21 +1,44 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Env } from './config/env.js';
-import { createDb, type Database } from './db/client.js';
+import { createDb } from './db/client.js';
+import { authPlugin } from './plugins/auth.js';
+import { errorHandlerPlugin } from './plugins/error-handler.js';
+import { securityPlugin } from './plugins/security.js';
+import { authRoutes } from './modules/auth/routes.js';
+import { createAuthService } from './modules/auth/service.js';
+import { createUserRepository } from './modules/users/repository.js';
+import { userRoutes } from './modules/users/routes.js';
+import { createUserService } from './modules/users/service.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
-    db: Database;
+    db: ReturnType<typeof createDb>['db'];
   }
 }
 
 export async function buildApp(env: Env): Promise<FastifyInstance> {
-  const app = Fastify({ logger: env.LOG_LEVEL === 'silent' ? false : { level: env.LOG_LEVEL } });
+  const app = Fastify({
+    logger: env.LOG_LEVEL === 'silent' ? false : { level: env.LOG_LEVEL },
+    trustProxy: env.TRUST_PROXY,
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
 
   const { db, pool } = createDb(env.DATABASE_URL);
   app.decorate('db', db);
   app.addHook('onClose', async () => {
     await pool.end();
   });
+
+  await app.register(errorHandlerPlugin);
+  await app.register(securityPlugin, { env });
+  await app.register(authPlugin, { env });
+
+  // Composición: repositorio -> servicio -> rutas.
+  const userRepository = createUserRepository(db);
+  await app.register(authRoutes, { service: createAuthService(userRepository), env });
+  await app.register(userRoutes, { service: createUserService(userRepository) });
 
   app.get('/health', async () => ({ status: 'ok' }));
 
