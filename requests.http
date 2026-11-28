@@ -1,0 +1,125 @@
+### Ejemplos de peticiones para la extensión "REST Client" de VS Code
+### (también sirven como referencia para Postman/Insomnia).
+### Antes: levanta la API (docker compose up --build) y ejecuta el seed (npm run db:seed).
+
+@baseUrl = http://localhost:3000
+
+### ---------- Sistema ----------
+
+GET {{baseUrl}}/health
+
+### ---------- Autenticación ----------
+
+### Registrar un usuario nuevo (siempre con rol user)
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "nuevo@example.com",
+  "name": "Usuario Nuevo",
+  "password": "Contraseña-123"
+}
+
+### Login como usuario de prueba (datos del seed, SOLO desarrollo)
+# @name loginUser
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "user@example.com",
+  "password": "User1234!"
+}
+
+### Login como administrador (datos del seed, SOLO desarrollo)
+# @name loginAdmin
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "Admin1234!"
+}
+
+###
+@userToken = {{loginUser.response.body.token}}
+@adminToken = {{loginAdmin.response.body.token}}
+
+### Mi perfil
+GET {{baseUrl}}/me
+Authorization: Bearer {{userToken}}
+
+### ---------- Servicios ----------
+
+### Listar servicios (público). Filtros: active, search, page, pageSize
+# @name listServices
+GET {{baseUrl}}/services?active=true&page=1&pageSize=10
+
+###
+@serviceId = {{listServices.response.body.data[0].id}}
+
+### Ver un servicio
+GET {{baseUrl}}/services/{{serviceId}}
+
+### Crear un servicio (solo admin)
+# @name createService
+POST {{baseUrl}}/services
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Tinte",
+  "durationMinutes": 60,
+  "price": 35.5
+}
+
+###
+@newServiceId = {{createService.response.body.id}}
+
+### Editar un servicio (solo admin)
+PATCH {{baseUrl}}/services/{{newServiceId}}
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "price": 30
+}
+
+### Borrar un servicio (solo admin; 409 si tiene reservas)
+DELETE {{baseUrl}}/services/{{newServiceId}}
+Authorization: Bearer {{adminToken}}
+
+### ---------- Reservas ----------
+
+### Crear una reserva (cambia la fecha: debe ser futura, en horario laboral y en día laborable)
+# @name createBooking
+POST {{baseUrl}}/bookings
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "serviceId": "{{serviceId}}",
+  "startsAt": "2030-01-07T10:00:00+01:00"
+}
+
+###
+@bookingId = {{createBooking.response.body.id}}
+
+### Mis reservas (filtros: status, date, page, pageSize)
+GET {{baseUrl}}/bookings?status=pending
+Authorization: Bearer {{userToken}}
+
+### Ver una reserva mía
+GET {{baseUrl}}/bookings/{{bookingId}}
+Authorization: Bearer {{userToken}}
+
+### Cancelar una reserva mía
+POST {{baseUrl}}/bookings/{{bookingId}}/cancel
+Authorization: Bearer {{userToken}}
+
+### Admin: todas las reservas de un día (día local del negocio) y estado
+GET {{baseUrl}}/bookings?date=2030-01-07&status=pending
+Authorization: Bearer {{adminToken}}
+
+### Admin: confirmar una reserva pendiente
+POST {{baseUrl}}/bookings/{{bookingId}}/confirm
+Authorization: Bearer {{adminToken}}

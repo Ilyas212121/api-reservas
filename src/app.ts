@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Env } from './config/env.js';
@@ -5,6 +6,7 @@ import { createDb } from './db/client.js';
 import { authPlugin } from './plugins/auth.js';
 import { errorHandlerPlugin } from './plugins/error-handler.js';
 import { securityPlugin } from './plugins/security.js';
+import { swaggerPlugin } from './plugins/swagger.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { createAuthService } from './modules/auth/service.js';
 import { createUserRepository } from './modules/users/repository.js';
@@ -40,6 +42,7 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
 
   await app.register(errorHandlerPlugin);
   await app.register(securityPlugin, { env });
+  await app.register(swaggerPlugin); // antes de las rutas, para que las documente
   await app.register(authPlugin, { env });
 
   // Composición: repositorio -> servicio -> rutas.
@@ -58,7 +61,17 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
     }),
   });
 
-  app.get('/health', async () => ({ status: 'ok' }));
+  app.get(
+    '/health',
+    {
+      schema: {
+        tags: ['Sistema'],
+        summary: 'Comprobación de estado',
+        response: { 200: z.object({ status: z.string() }) },
+      },
+    },
+    async () => ({ status: 'ok' }),
+  );
 
   return app;
 }
