@@ -1,0 +1,35 @@
+# Arranca API + PostgreSQL con un solo comando:  docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: reservas
+      POSTGRES_PASSWORD: reservas # solo desarrollo
+      POSTGRES_DB: reservas
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U reservas -d reservas']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://reservas:reservas@db:5432/reservas
+      # Clave SOLO para desarrollo local. Define JWT_SECRET en tu entorno para sobrescribirla.
+      JWT_SECRET: ${JWT_SECRET:-clave-solo-para-desarrollo-local-no-usar-en-produccion}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      # Crea el admin y el usuario de prueba al arrancar (solo desarrollo).
+      SEED_ON_START: ${SEED_ON_START:-true}
+
+volumes:
+  pgdata:
