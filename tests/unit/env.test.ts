@@ -34,3 +34,30 @@ describe('loadEnv (JWT_SECRET)', () => {
     );
   });
 });
+
+describe('loadEnv (horario laboral)', () => {
+  const base = { DATABASE_URL: 'postgres://x', JWT_SECRET: 'x'.repeat(32) };
+
+  it('tiene un horario por defecto', () => {
+    const env = loadEnv(base);
+    expect(env).toMatchObject({
+      BUSINESS_OPEN: '09:00',
+      BUSINESS_CLOSE: '20:00',
+      BUSINESS_TIMEZONE: 'Europe/Madrid',
+    });
+  });
+
+  it('rechaza formatos de hora, días o zona horaria inválidos', () => {
+    expect(() => loadEnv({ ...base, BUSINESS_OPEN: '9am' })).toThrow(/BUSINESS_OPEN/);
+    expect(() => loadEnv({ ...base, BUSINESS_DAYS: '0,8' })).toThrow(/BUSINESS_DAYS/);
+    expect(() => loadEnv({ ...base, BUSINESS_TIMEZONE: 'Marte/Olimpo' })).toThrow(
+      /BUSINESS_TIMEZONE/,
+    );
+  });
+
+  it('rechaza un cierre anterior a la apertura', () => {
+    expect(() => loadEnv({ ...base, BUSINESS_OPEN: '18:00', BUSINESS_CLOSE: '09:00' })).toThrow(
+      /BUSINESS_CLOSE/,
+    );
+  });
+});

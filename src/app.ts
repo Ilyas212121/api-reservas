@@ -11,6 +11,10 @@ import { createUserRepository } from './modules/users/repository.js';
 import { createServiceRepository } from './modules/services/repository.js';
 import { serviceRoutes } from './modules/services/routes.js';
 import { createServiceService } from './modules/services/service.js';
+import { createBookingRepository } from './modules/bookings/repository.js';
+import { bookingRoutes } from './modules/bookings/routes.js';
+import { createBookingService } from './modules/bookings/service.js';
+import { getBusinessHours } from './config/business-hours.js';
 import { userRoutes } from './modules/users/routes.js';
 import { createUserService } from './modules/users/service.js';
 
@@ -43,8 +47,15 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
   await app.register(authRoutes, { service: createAuthService(userRepository), env });
   await app.register(userRoutes, { service: createUserService(userRepository) });
 
-  await app.register(serviceRoutes, {
-    service: createServiceService(createServiceRepository(db)),
+  const serviceRepository = createServiceRepository(db);
+  await app.register(serviceRoutes, { service: createServiceService(serviceRepository) });
+  await app.register(bookingRoutes, {
+    service: createBookingService({
+      bookings: createBookingRepository(db),
+      services: serviceRepository,
+      hours: getBusinessHours(env),
+      now: () => new Date(),
+    }),
   });
 
   app.get('/health', async () => ({ status: 'ok' }));
