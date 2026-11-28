@@ -71,7 +71,7 @@ npm test
 
 No necesitas tener PostgreSQL ni Docker: los tests arrancan un **PostgreSQL real embebido y temporal**, aplican las migraciones y lo destruyen al terminar. Si defines `TEST_DATABASE_URL`, usan esa base de datos en su lugar (así lo hace el CI).
 
-Hay **105 tests**: 48 unitarios (reglas de negocio, permisos, horarios, zonas horarias, servicios con repositorios simulados, configuración) y 57 de integración (endpoints completos contra la base de datos real). Entre otros, comprueban:
+Hay **107 tests**: 48 unitarios (reglas de negocio, permisos, horarios, zonas horarias, servicios con repositorios simulados, configuración) y 59 de integración (endpoints completos contra la base de datos real). Entre otros, comprueban:
 
 - registro y login, hash de contraseña (nunca en claro ni en las respuestas) y que no se puede uno autoasignar el rol admin;
 - permisos por rol (401/403) y **aislamiento entre usuarios**: un usuario no ve, cancela ni confirma reservas de otro;
@@ -167,7 +167,7 @@ Las **rutas** solo validan la entrada (Zod) y llaman al **servicio**; el servici
 - **Horario laboral en hora local del negocio**: se evalúa con la zona horaria configurada (`Intl`), por lo que respeta el cambio de hora de verano. Una cita debe empezar y acabar el mismo día dentro del horario.
 - **404 en vez de 403 para reservas ajenas**: no se revela si existe una reserva de otro usuario.
 - **El rol nunca viene del cliente**: todo registro público es `user`. El primer admin sale del seed.
-- **Login resistente a enumeración**: mismo error y tiempo similar exista o no el email.
+- **Login resistente a enumeración**: mismo error exista o no el email, y se calcula el hash en ambos casos para no delatarlo por el tiempo de respuesta.
 - **Reloj inyectable** en el servicio de reservas: permite probar «reservar en el pasado» sin depender de la fecha real.
 - **Cambios de estado atómicos**: la actualización comprueba el estado previo en la propia sentencia SQL para evitar carreras.
 - **Formato de error único** y errores 5xx sin detalles internos.

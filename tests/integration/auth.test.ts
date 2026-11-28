@@ -147,6 +147,21 @@ describe('Autenticación', () => {
       expect(res.body.error.code).toBe('NOT_FOUND');
     });
 
+    it('un fallo interno devuelve 500 sin filtrar detalles internos', async () => {
+      const broken = await createTestApp();
+      try {
+        // Cerramos el pool a propósito para provocar un error inesperado en la consulta.
+        await (broken.db as unknown as { $client: { end(): Promise<void> } }).$client.end();
+        const res = await request(broken.server).get('/services');
+        expect(res.status).toBe(500);
+        expect(res.body).toEqual({
+          error: { code: 'INTERNAL_ERROR', message: 'Error interno del servidor' },
+        });
+      } finally {
+        await broken.close().catch(() => undefined);
+      }
+    });
+
     it('incluye cabeceras de seguridad de helmet', async () => {
       const res = await request(app.server).get('/health');
       expect(res.headers['x-content-type-options']).toBe('nosniff');
@@ -167,6 +182,22 @@ describe('Rate limiting y CORS', () => {
         statuses.push(res.status);
       }
       expect(statuses).toEqual([401, 401, 401, 429, 429]);
+    } finally {
+      await limited.close();
+    }
+  });
+
+  it('devuelve 429 también en el registro al superar el límite', async () => {
+    const limited = await createTestApp({ RATE_LIMIT_AUTH_MAX: '2' });
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const res = await request(limited.server)
+          .post('/auth/register')
+          .send({ email: `rl${i}@test.com`, name: 'RL', password: 'Contraseña-123' });
+        statuses.push(res.status);
+      }
+      expect(statuses).toEqual([201, 201, 429]);
     } finally {
       await limited.close();
     }
