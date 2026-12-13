@@ -11,6 +11,7 @@ import {
   canConfirmBooking,
   canTransition,
   computeEnd,
+  freeSlots,
   isInPast,
   isWithinBusinessHours,
   type Actor,
@@ -25,6 +26,7 @@ export interface BookingServiceDeps {
 }
 
 export interface BookingService {
+  availability(serviceId: string, date: string): Promise<{ date: string; slots: Date[] }>;
   create(actor: Actor, input: CreateBookingInput): Promise<BookingDto>;
   list(actor: Actor, query: ListBookingsQuery): Promise<Page<BookingDto>>;
   get(actor: Actor, id: string): Promise<BookingDto>;
@@ -74,6 +76,16 @@ export function createBookingService(deps: BookingServiceDeps): BookingService {
   }
 
   return {
+    async availability(serviceId, date) {
+      const service = await services.findById(serviceId);
+      if (!service) throw notFound('Servicio no encontrado');
+      if (!service.active)
+        throw unprocessable('SERVICE_INACTIVE', 'El servicio no está disponible');
+      const { from, to } = localDayRange(date, hours.timeZone);
+      const busy = await bookings.findActiveBetween(from, to);
+      return { date, slots: freeSlots(date, service.durationMinutes, hours, busy, now()) };
+    },
+
     async create(actor, input) {
       const service = await services.findById(input.serviceId);
       if (!service) throw notFound('Servicio no encontrado');
@@ -117,7 +129,11 @@ export function createBookingService(deps: BookingServiceDeps): BookingService {
         page: query.page,
         pageSize: query.pageSize,
       });
-      return buildPage(rows.map(toDto), total, query);
+      // El nombre del cliente solo se le enseña a la administración.
+      const data = rows.map((r) =>
+        actor.role === 'admin' ? { ...toDto(r), userName: r.userName } : toDto(r),
+      );
+      return buildPage(data, total, query);
     },
 
     async get(actor, id) {

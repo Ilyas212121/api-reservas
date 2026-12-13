@@ -40,6 +40,11 @@ function setup(serviceOverrides: Partial<{ active: boolean; durationMinutes: num
       const filtered = rows.filter((r) => !f.userId || r.userId === f.userId);
       return { rows: filtered, total: filtered.length };
     },
+    async findActiveBetween(from, to) {
+      return rows.filter(
+        (r) => r.status !== 'cancelled' && overlaps(from, to, r.startsAt, r.endsAt),
+      );
+    },
     async updateStatus(id, from, to) {
       const row = rows.find((r) => r.id === id);
       if (!row || !from.includes(row.status)) return undefined;
@@ -161,5 +166,33 @@ describe('BookingService permisos y estados', () => {
     expect(page.data[0]!.userId).toBe('u1');
     const all = await service.list(admin, { page: 1, pageSize: 20 });
     expect(all.data).toHaveLength(2);
+  });
+});
+
+describe('BookingService.availability', () => {
+  const horas = (slots: Date[]) => slots.map((s) => s.toISOString().slice(11, 16));
+
+  it('ofrece huecos cada media hora dentro del horario y quita los ocupados', async () => {
+    const { service } = setup();
+    await service.create(user, { serviceId: 'svc', startsAt: LUNES_10 });
+
+    const { slots } = await service.availability('svc', '2030-01-07');
+
+    // 09:00 a 19:30 hora de Madrid son 22 huecos; uno está reservado.
+    expect(slots).toHaveLength(21);
+    expect(horas(slots)).toContain('08:00');
+    expect(horas(slots)).not.toContain('09:00');
+  });
+
+  it('no ofrece nada en domingo', async () => {
+    const { service } = setup();
+    expect((await service.availability('svc', '2030-01-06')).slots).toEqual([]);
+  });
+
+  it('404 si el servicio no existe', async () => {
+    const { service } = setup();
+    await expect(service.availability('otro', '2030-01-07')).rejects.toMatchObject({
+      statusCode: 404,
+    });
   });
 });

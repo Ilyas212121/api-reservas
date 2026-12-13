@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
@@ -60,6 +63,13 @@ export async function buildApp(env: Env): Promise<FastifyInstance> {
       now: () => new Date(),
     }),
   });
+
+  // Con la web compilada, la raíz la muestra; si no, lleva a la documentación.
+  if (env.WEB_DIR && existsSync(path.join(env.WEB_DIR, 'index.html'))) {
+    await app.register(fastifyStatic, { root: path.resolve(env.WEB_DIR) });
+  } else {
+    app.get('/', { schema: { hide: true } }, async (_req, reply) => reply.redirect('/docs'));
+  }
 
   app.get(
     '/health',

@@ -305,3 +305,39 @@ describe('Reservas', () => {
     });
   });
 });
+
+describe('Huecos libres y nombres de cliente', () => {
+  let app: FastifyInstance;
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('el hueco reservado deja de ofrecerse y solo el admin ve el nombre', async () => {
+    await resetDb(app);
+    const admin = await createUserWithToken(app, { email: 'admin@test.com', role: 'admin' });
+    const ana = await createUserWithToken(app, { email: 'ana@test.com', name: 'Ana' });
+    const [s] = await app.db
+      .insert(services)
+      .values({ name: 'Corte', durationMinutes: 30, price: '12.00' })
+      .returning();
+    const huecos = () =>
+      request(app.server).get(`/availability?serviceId=${s!.id}&date=2030-01-07`);
+
+    expect((await huecos()).body.slots).toContain('2030-01-07T09:00:00.000Z');
+    await request(app.server)
+      .post('/bookings')
+      .set({ Authorization: `Bearer ${ana.token}` })
+      .send({ serviceId: s!.id, startsAt: LUNES_10 });
+    expect((await huecos()).body.slots).not.toContain('2030-01-07T09:00:00.000Z');
+
+    const lista = (token: string) =>
+      request(app.server)
+        .get('/bookings')
+        .set({ Authorization: `Bearer ${token}` });
+    expect((await lista(admin.token)).body.data[0].userName).toBe('Ana');
+    expect((await lista(ana.token)).body.data[0].userName).toBeUndefined();
+  });
+});

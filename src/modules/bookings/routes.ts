@@ -3,6 +3,8 @@ import { pageSchema } from '../../shared/pagination.js';
 import { errorResponseSchema } from '../../shared/schemas.js';
 import type { BookingService } from './service.js';
 import {
+  availabilityQuerySchema,
+  availabilitySchema,
   bookingIdParamsSchema,
   bookingSchema,
   createBookingBodySchema,
@@ -25,6 +27,24 @@ export const bookingRoutes: FastifyPluginAsyncZod<{ service: BookingService }> =
     401: errorResponseSchema,
     404: errorResponseSchema,
   };
+
+  app.get(
+    '/availability',
+    {
+      schema: {
+        tags,
+        summary: 'Horas libres de un día para un servicio (público)',
+        querystring: availabilityQuerySchema,
+        response: {
+          200: availabilitySchema,
+          400: errorResponseSchema,
+          404: errorResponseSchema,
+          422: errorResponseSchema,
+        },
+      },
+    },
+    async (req) => service.availability(req.query.serviceId, req.query.date),
+  );
 
   app.post(
     '/bookings',

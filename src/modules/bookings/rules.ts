@@ -4,7 +4,7 @@
  */
 import type { BusinessHours } from '../../config/business-hours.js';
 import type { Role } from '../../plugins/auth.js';
-import { zonedParts } from '../../shared/time.js';
+import { zonedParts, zonedTimeToUtc } from '../../shared/time.js';
 
 export type BookingStatus = 'pending' | 'confirmed' | 'cancelled';
 export interface Actor {
@@ -48,3 +48,26 @@ const TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
 };
 export const canTransition = (from: BookingStatus, to: BookingStatus): boolean =>
   TRANSITIONS[from].includes(to);
+
+/** Cada cuántos minutos se ofrece un hueco. */
+export const SLOT_STEP_MINUTES = 30;
+
+/** Horas de inicio libres de un día local `YYYY-MM-DD` para una cita de esa duración. */
+export function freeSlots(
+  date: string,
+  durationMinutes: number,
+  hours: BusinessHours,
+  busy: { startsAt: Date; endsAt: Date }[],
+  now: Date,
+): Date[] {
+  const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+  const slots: Date[] = [];
+  for (let min = hours.openMinutes; min < hours.closeMinutes; min += SLOT_STEP_MINUTES) {
+    const start = zonedTimeToUtc(y, m, d, Math.floor(min / 60), min % 60, hours.timeZone);
+    const end = computeEnd(start, durationMinutes);
+    if (isInPast(start, now) || !isWithinBusinessHours(start, end, hours)) continue;
+    if (busy.some((b) => overlaps(start, end, b.startsAt, b.endsAt))) continue;
+    slots.push(start);
+  }
+  return slots;
+}

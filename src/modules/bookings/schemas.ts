@@ -11,6 +11,7 @@ export const bookingSchema = z.object({
   endsAt: z.date(),
   status: bookingStatusSchema,
   createdAt: z.date(),
+  userName: z.string().optional(),
 });
 export type BookingDto = z.infer<typeof bookingSchema>;
 
@@ -31,3 +32,6 @@ export const listBookingsQuerySchema = paginationQuerySchema.extend({
 export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;
 
 export const bookingIdParamsSchema = z.object({ id: z.uuid() });
+
+export const availabilityQuerySchema = z.object({ serviceId: z.uuid(), date: z.iso.date() });
+export const availabilitySchema = z.object({ date: z.string(), slots: z.array(z.date()) });

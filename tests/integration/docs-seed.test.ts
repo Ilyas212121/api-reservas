@@ -3,8 +3,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { count } from 'drizzle-orm';
-import { SEED_USERS, seedDatabase } from '../../src/db/seed.js';
-import { services, users } from '../../src/db/schema.js';
+import { SEED_USERS, seedDatabase, seedDemoBookings } from '../../src/db/seed.js';
+import { bookings, services, users } from '../../src/db/schema.js';
 import { createTestApp, resetDb } from '../helpers/app.js';
 
 describe('Documentación OpenAPI', () => {
@@ -34,6 +34,7 @@ describe('Documentación OpenAPI', () => {
       [
         '/auth/login',
         '/auth/register',
+        '/availability',
         '/bookings',
         '/bookings/{id}',
         '/bookings/{id}/cancel',
@@ -75,5 +76,16 @@ describe('Seed', () => {
       expect(res.status).toBe(200);
       expect(res.body.user.role).toBe(seed.role);
     }
+  });
+
+  it('las citas de ejemplo no se solapan ni se duplican', async () => {
+    await seedDatabase(app.db);
+    // Un sábado: la agenda de ejemplo tiene que saltarse el domingo.
+    const sabado = new Date('2030-01-05T12:00:00Z');
+    await seedDemoBookings(app.db, sabado);
+    await seedDemoBookings(app.db, sabado);
+    const citas = await app.db.select().from(bookings);
+    expect(citas).toHaveLength(12);
+    expect(citas.every((c) => c.startsAt.getUTCDay() !== 0)).toBe(true);
   });
 });

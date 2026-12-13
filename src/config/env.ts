@@ -18,6 +18,8 @@ const envSchema = z
     CORS_ORIGIN: z.string().default(''),
     // Actívalo solo si la API está detrás de un proxy de confianza (Render, Nginx...).
     TRUST_PROXY: z.stringbool().default(false),
+    // Carpeta con la web ya compilada. Vacío = la API no sirve ninguna web.
+    WEB_DIR: z.string().default(''),
     RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(10),
     RATE_LIMIT_AUTH_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
     // Horario laboral configurable (hora local de BUSINESS_TIMEZONE).

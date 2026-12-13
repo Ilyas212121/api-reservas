@@ -1,10 +1,23 @@
-import { and, count, desc, eq, gt, gte, inArray, lt, ne, type SQL } from 'drizzle-orm';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gt,
+  gte,
+  inArray,
+  lt,
+  ne,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
-import { bookings } from '../../db/schema.js';
+import { bookings, users } from '../../db/schema.js';
 import { offsetOf } from '../../shared/pagination.js';
 import type { BookingStatus } from './rules.js';
 
-export type BookingRow = typeof bookings.$inferSelect;
+/** `userName` solo viene relleno en los listados. */
+export type BookingRow = typeof bookings.$inferSelect & { userName?: string };
 
 export interface BookingFilters {
   userId?: string;
@@ -25,6 +38,8 @@ export interface BookingRepository {
   findById(id: string): Promise<BookingRow | undefined>;
   findOverlapping(start: Date, end: Date): Promise<BookingRow | undefined>;
   list(filters: BookingFilters): Promise<{ rows: BookingRow[]; total: number }>;
+  /** Reservas no canceladas que tocan el intervalo [from, to). */
+  findActiveBetween(from: Date, to: Date): Promise<BookingRow[]>;
   /** Cambia el estado solo si sigue en uno de los estados esperados (evita carreras). */
   updateStatus(
     id: string,
@@ -67,8 +82,9 @@ export function createBookingRepository(db: Database): BookingRepository {
 
       const [rows, [totalRow]] = await Promise.all([
         db
-          .select()
+          .select({ ...getTableColumns(bookings), userName: users.name })
           .from(bookings)
+          .innerJoin(users, eq(users.id, bookings.userId))
           .where(where)
           .orderBy(desc(bookings.startsAt), bookings.id)
           .limit(f.pageSize)
@@ -76,6 +92,18 @@ export function createBookingRepository(db: Database): BookingRepository {
         db.select({ total: count() }).from(bookings).where(where),
       ]);
       return { rows, total: totalRow?.total ?? 0 };
+    },
+    async findActiveBetween(from, to) {
+      return db
+        .select()
+        .from(bookings)
+        .where(
+          and(
+            ne(bookings.status, 'cancelled'),
+            lt(bookings.startsAt, to),
+            gt(bookings.endsAt, from),
+          ),
+        );
     },
     async updateStatus(id, from, to) {
       const [row] = await db
