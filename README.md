@@ -1,8 +1,32 @@
-# API de reservas
+# Reservas de citas: web y API
 
-API REST para gestionar **reservas de citas de un negocio** (por ejemplo, una barbería). Los usuarios se registran, inician sesión y reservan citas; los administradores gestionan los servicios y ven y gestionan todas las reservas.
+Aplicación web y API REST para gestionar **reservas de citas de un negocio** (por ejemplo, una barbería). Los usuarios se registran, inician sesión y reservan citas; los administradores gestionan los servicios y ven y gestionan todas las reservas.
+
+> **In English:** a web app and REST API for booking appointments at a small business (React + Fastify): JWT authentication, user and admin roles, business rules, and a database constraint that makes double booking impossible. Node 22, Fastify, TypeScript, PostgreSQL and Drizzle, with 114 tests, OpenAPI docs, Docker and CI.
 
 Proyecto de prácticas desarrollado como estudiante de 2.º de DAW.
+
+## Capturas
+
+|                             Reservar                             |                     Administración                     |                                Móvil                                |
+| :--------------------------------------------------------------: | :----------------------------------------------------: | :-----------------------------------------------------------------: |
+| ![Elegir servicio, día y hora libre](docs/capturas/reservar.png) | ![Agenda del día y servicios](docs/capturas/admin.png) | <img src="docs/capturas/movil.png" alt="Versión móvil" width="220"> |
+
+![Documentación interactiva de la API en /docs](docs/capturas/swagger.png)
+
+![Respuesta a una reserva que se solapa con otra](docs/capturas/solape.png)
+
+## La web
+
+Hecha con **React, TypeScript y Tailwind CSS** (carpeta `web/`):
+
+- Reservar en tres pasos: servicio, día y hora, viendo **solo los huecos libres**.
+- Mis citas, con su estado y opción de cancelar.
+- Portada con horario y «abierto ahora», resumen de la reserva y botón **Añadir al calendario** (.ics).
+- Avisos y confirmaciones propios, sin ventanas del navegador.
+- La demo arranca con citas ficticias para que la agenda no salga vacía.
+- Panel de administración: carga de los próximos 7 días, agenda del día, confirmar o cancelar, ingresos previstos y gestión de servicios.
+- Cuentas de demostración que entran con un clic y diseño adaptado al móvil.
 
 ## Funcionalidades
 
@@ -20,6 +44,7 @@ Proyecto de prácticas desarrollado como estudiante de 2.º de DAW.
 
 | Área               | Tecnología                                    |
 | ------------------ | --------------------------------------------- |
+| Web                | React 19, Vite, TypeScript y Tailwind CSS     |
 | Runtime y lenguaje | Node.js 22, TypeScript en modo estricto       |
 | Framework HTTP     | Fastify 5                                     |
 | Base de datos      | PostgreSQL 16, Drizzle ORM y migraciones SQL  |
@@ -38,7 +63,7 @@ Requisitos: Docker con Docker Compose.
 docker compose up --build
 ```
 
-Esto levanta PostgreSQL y la API, aplica las migraciones y carga los datos de ejemplo. La API queda en <http://localhost:3000> y la documentación en <http://localhost:3000/docs>.
+Esto levanta PostgreSQL y la API, aplica las migraciones y carga los datos de ejemplo. La web queda en <http://localhost:3000> y la documentación de la API en <http://localhost:3000/docs>.
 
 > Para cambiar la clave JWT de desarrollo: `JWT_SECRET=<tu clave de 32+ caracteres> docker compose up --build`. Para no cargar los datos de ejemplo: `SEED_ON_START=false`.
 
@@ -63,6 +88,12 @@ npm run db:seed             # datos de ejemplo (opcional)
 npm run dev                 # arranca con recarga automática
 ```
 
+La web, en otra terminal:
+
+```bash
+cd web && npm install && npm run dev   # http://localhost:5173
+```
+
 ## Tests
 
 ```bash
@@ -71,7 +102,7 @@ npm test
 
 No necesitas tener PostgreSQL ni Docker: los tests arrancan un **PostgreSQL real embebido y temporal**, aplican las migraciones y lo destruyen al terminar. Si defines `TEST_DATABASE_URL`, usan esa base de datos en su lugar (así lo hace el CI).
 
-Hay **107 tests**: 48 unitarios (reglas de negocio, permisos, horarios, zonas horarias, servicios con repositorios simulados, configuración) y 59 de integración (endpoints completos contra la base de datos real). Entre otros, comprueban:
+Hay **114 tests** de la API: 51 unitarios (reglas de negocio, permisos, horarios, zonas horarias, servicios con repositorios simulados, configuración) y 63 de integración (endpoints completos contra la base de datos real). Entre otros, comprueban:
 
 - registro y login, hash de contraseña (nunca en claro ni en las respuestas) y que no se puede uno autoasignar el rol admin;
 - permisos por rol (401/403) y **aislamiento entre usuarios**: un usuario no ve, cancela ni confirma reservas de otro;
@@ -94,6 +125,7 @@ Autenticación: cabecera `Authorization: Bearer <token>` (el token lo devuelve e
 | GET    | `/me`                   | Autenticado   | Perfil del usuario                                                                                     |
 | GET    | `/services`             | Público       | Listar servicios (`page`, `pageSize`, `active`, `search`)                                              |
 | GET    | `/services/:id`         | Público       | Ver un servicio                                                                                        |
+| GET    | `/availability`         | Público       | Horas libres de un día (`serviceId`, `date`)                                                           |
 | POST   | `/services`             | Admin         | Crear servicio                                                                                         |
 | PATCH  | `/services/:id`         | Admin         | Editar servicio (parcial)                                                                              |
 | DELETE | `/services/:id`         | Admin         | Borrar servicio (409 si tiene reservas)                                                                |
@@ -151,6 +183,7 @@ src/
 │  ├─ services/             # rutas, servicio, repositorio, esquemas
 │  └─ bookings/             # rutas, servicio, repositorio, rules.ts (reglas puras)
 └─ shared/                  # errores, paginación, zonas horarias
+web/                        # la web: React + Vite (src/vistas tiene las pantallas)
 tests/
 ├─ unit/                    # reglas de negocio y servicios con repositorios simulados
 └─ integration/             # endpoints contra PostgreSQL real
@@ -160,6 +193,8 @@ Las **rutas** solo validan la entrada (Zod) y llaman al **servicio**; el servici
 
 ## Decisiones técnicas
 
+- **La web la sirve la propia API** (`WEB_DIR`): un solo contenedor y sin CORS.
+- **Los huecos libres los calcula el servidor** con las mismas reglas que validan la reserva, así que la web nunca ofrece una hora que se vaya a rechazar, salvo que alguien se adelante.
 - **Fastify en vez de Express**: validación por esquemas integrada, buen rendimiento y generación de OpenAPI a partir de los mismos esquemas Zod que validan las peticiones, de modo que la documentación no se desincroniza.
 - **Drizzle en vez de Prisma**: TypeScript puro, SQL cercano y migraciones versionadas sin paso de generación de cliente.
 - **argon2id** para las contraseñas: algoritmo recomendado por OWASP, más resistente a ataques con GPU que bcrypt. La sal va incluida en el hash.
@@ -175,11 +210,19 @@ Las **rutas** solo validan la entrada (Zod) y llaman al **servicio**; el servici
 ## Mejoras futuras
 
 - Refresh tokens y cierre de sesión (ahora solo hay access token con caducidad corta).
-- Varios profesionales o recursos, con disponibilidad propia y endpoint de huecos libres.
+- Varios profesionales o recursos, con disponibilidad propia y huecos libres por cada uno.
 - Notificaciones por correo de confirmación y cancelación.
 - Recuperación de contraseña y verificación de email.
 - Despliegue de una demo pública (la API ya está preparada con Dockerfile y variables de entorno; hoy no hay demo desplegada).
 - Métricas, trazas y tests de carga.
+
+## Autor
+
+**Ilyas Benbraitit Karim**, estudiante de Desarrollo de Aplicaciones Web (2º DAW). Busco empresa para hacer las prácticas.
+
+- GitHub: [@Ilyas212121](https://github.com/Ilyas212121)
+
+Proyecto desarrollado con ayuda de herramientas de inteligencia artificial.
 
 ## Licencia
 
