@@ -8,12 +8,22 @@ COPY scripts ./scripts
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-# ---- Etapa 2: imagen final, solo con lo necesario para ejecutar ----
+# ---- Etapa 2: compilar la web ----
+FROM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+
+# ---- Etapa 3: imagen final, solo con lo necesario para ejecutar ----
 FROM node:22-slim
 ENV NODE_ENV=production
+ENV WEB_DIR=/app/public
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=web /web/dist ./public
 COPY package.json ./
 COPY docker-entrypoint.sh ./
 RUN chmod +x docker-entrypoint.sh
